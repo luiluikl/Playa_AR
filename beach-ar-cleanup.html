@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Limpia la Playa — AR Experience</title>
+<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { overflow: hidden; background: #000; font-family: 'Segoe UI', sans-serif; }
+
+#ar-container { position: fixed; inset: 0; }
+
+#ui-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+}
+
+#top-bar {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  background: linear-gradient(to bottom, rgba(0,0,0,0.75) 0%, transparent 100%);
+  padding: 18px 20px 32px;
+  pointer-events: none;
+}
+
+#title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #4ECDC4;
+  margin-bottom: 4px;
+}
+
+#subtitle {
+  font-size: 11px;
+  color: rgba(255,255,255,0.65);
+  letter-spacing: 0.5px;
+}
+
+#progress-section {
+  margin-top: 14px;
+}
+
+#progress-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+#progress-text {
+  font-size: 12px;
+  color: rgba(255,255,255,0.8);
+  font-weight: 600;
+}
+
+#counter-badge {
+  background: #4ECDC4;
+  color: #002B27;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 20px;
+  letter-spacing: 0.5px;
+}
+
+#progress-bar-bg {
+  background: rgba(255,255,255,0.2);
+  border-radius: 10px;
+  height: 8px;
+  overflow: hidden;
+}
+
+#progress-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #4ECDC4, #26A69A);
+  border-radius: 10px;
+  transition: width 0.5s ease;
+}
+
+#hint {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0,0,0,0.65);
+  color: rgba(255,255,255,0.85);
+  font-size: 13px;
+  padding: 10px 20px;
+  border-radius: 30px;
+  border: 1px solid rgba(255,255,255,0.15);
+  white-space: nowrap;
+  pointer-events: none;
+  text-align: center;
+}
+
+#hint span { color: #4ECDC4; font-weight: 700; }
+
+#permission-screen {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(160deg, #001a17 0%, #002e28 50%, #001a17 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 30px;
+  text-align: center;
+}
+
+.perm-icon {
+  width: 80px;
+  height: 80px;
+  background: rgba(78,205,196,0.15);
+  border: 2px solid #4ECDC4;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 24px;
+  font-size: 36px;
+}
+
+#permission-screen h1 {
+  font-size: 26px;
+  font-weight: 700;
+  color: #fff;
+  margin-bottom: 10px;
+  line-height: 1.2;
+}
+
+#permission-screen h1 span { color: #4ECDC4; }
+
+#permission-screen p {
+  color: rgba(255,255,255,0.6);
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 32px;
+  max-width: 280px;
+}
+
+#start-btn {
+  background: #4ECDC4;
+  color: #001a17;
+  border: none;
+  padding: 16px 36px;
+  border-radius: 50px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  letter-spacing: 0.5px;
+  transition: transform 0.15s, box-shadow 0.15s;
+  box-shadow: 0 4px 20px rgba(78,205,196,0.4);
+}
+
+#start-btn:active { transform: scale(0.96); }
+
+.stats-row {
+  display: flex;
+  gap: 20px;
+  margin-bottom: 28px;
+}
+
+.stat-box {
+  background: rgba(78,205,196,0.08);
+  border: 1px solid rgba(78,205,196,0.2);
+  border-radius: 12px;
+  padding: 12px 18px;
+  text-align: center;
+}
+
+.stat-num { font-size: 22px; font-weight: 700; color: #4ECDC4; }
+.stat-lbl { font-size: 11px; color: rgba(255,255,255,0.5); margin-top: 2px; }
+
+#trash-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: all;
+}
+
+#congrats-screen {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.85);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 500;
+  padding: 30px;
+  text-align: center;
+}
+
+#congrats-screen.visible { display: flex; }
+
+.congrats-inner {
+  background: linear-gradient(160deg, #003630, #001a17);
+  border: 1px solid rgba(78,205,196,0.35);
+  border-radius: 24px;
+  padding: 36px 28px;
+  max-width: 320px;
+  width: 100%;
+}
+
+.confetti-row { font-size: 40px; margin-bottom: 16px; }
+
+#congrats-screen h2 {
+  font-size: 24px;
+  font-weight: 700;
+  color: #4ECDC4;
+  margin-bottom: 8px;
+}
+
+#congrats-screen p {
+  color: rgba(255,255,255,0.7);
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 24px;
+}
+
+.congrats-stat {
+  background: rgba(78,205,196,0.1);
+  border: 1px solid rgba(78,205,196,0.2);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 20px;
+}
+
+.congrats-stat .big { font-size: 36px; font-weight: 700; color: #4ECDC4; }
+.congrats-stat .lbl { font-size: 12px; color: rgba(255,255,255,0.5); }
+
+#restart-btn {
+  background: transparent;
+  color: #4ECDC4;
+  border: 1.5px solid #4ECDC4;
+  padding: 13px 28px;
+  border-radius: 40px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  width: 100%;
+}
+
+#restart-btn:active { background: rgba(78,205,196,0.1); }
+
+.trash-item {
+  position: absolute;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.15s;
+  filter: drop-shadow(0 4px 8px rgba(0,0,0,0.5));
+  pointer-events: all;
+}
+
+.trash-item:active { transform: scale(0.85); }
+
+.trash-item .emoji {
+  font-size: 38px;
+  display: block;
+  animation: wobble 3s ease-in-out infinite;
+}
+
+.trash-item .shadow {
+  width: 32px;
+  height: 8px;
+  background: rgba(0,0,0,0.3);
+  border-radius: 50%;
+  margin: 2px auto 0;
+  filter: blur(3px);
+}
+
+.trash-item .label {
+  font-size: 10px;
+  color: rgba(255,255,255,0.8);
+  text-align: center;
+  background: rgba(0,0,0,0.5);
+  border-radius: 6px;
+  padding: 1px 5px;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+@keyframes wobble {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+
+.trash-item:active .emoji { animation: none; transform: scale(0.8) rotate(0deg); }
+
+.pop-anim {
+  position: absolute;
+  pointer-events: none;
+  font-size: 24px;
+  animation: pop 0.6s ease-out forwards;
+  z-index: 200;
+}
+
+@keyframes pop {
+  0% { opacity: 1; transform: scale(0.5) translateY(0); }
+  60% { opacity: 1; transform: scale(1.3) translateY(-20px); }
+  100% { opacity: 0; transform: scale(1) translateY(-40px); }
+}
+
+.scan-ring {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 220px;
+  height: 220px;
+  border: 2px solid rgba(78,205,196,0.6);
+  border-radius: 20px;
+  pointer-events: none;
+  z-index: 60;
+  animation: pulse-ring 2s ease-in-out infinite;
+}
+
+.scan-ring::before, .scan-ring::after {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-color: #4ECDC4;
+  border-style: solid;
+}
+
+.scan-ring::before {
+  top: -2px; left: -2px;
+  border-width: 3px 0 0 3px;
+  border-radius: 4px 0 0 0;
+}
+
+.scan-ring::after {
+  bottom: -2px; right: -2px;
+  border-width: 0 3px 3px 0;
+  border-radius: 0 0 4px 0;
+}
+
+@keyframes pulse-ring {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+#camera-feed {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 10;
+}
+
+.tap-hint {
+  position: fixed;
+  bottom: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(78,205,196,0.2);
+  border: 1px solid rgba(78,205,196,0.5);
+  color: #4ECDC4;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 10px 22px;
+  border-radius: 30px;
+  pointer-events: none;
+  z-index: 101;
+  animation: fade-tap 0.5s ease 2s forwards;
+  opacity: 0;
+  animation-fill-mode: both;
+}
+
+@keyframes fade-tap {
+  0% { opacity: 0; transform: translateX(-50%) translateY(10px); }
+  20% { opacity: 1; transform: translateX(-50%) translateY(0); }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+</style>
+</head>
+<body>
+
+<!-- PANTALLA DE INICIO / PERMISO -->
+<div id="permission-screen">
+  <div class="perm-icon">🌊</div>
+  <h1>Limpia<br><span>la Playa</span></h1>
+  <p>Apunta tu cámara a la arena y toca la basura para recogerla. ¡10 piezas y habrás marcado la diferencia!</p>
+  <div class="stats-row">
+    <div class="stat-box">
+      <div class="stat-num">8M</div>
+      <div class="stat-lbl">Ton. de plástico<br>al océano/año</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-num">10</div>
+      <div class="stat-lbl">Basuras para<br>recoger hoy</div>
+    </div>
+  </div>
+  <button id="start-btn" onclick="startAR()">Activar cámara 📷</button>
+</div>
+
+<!-- PANTALLA AR -->
+<video id="camera-feed" autoplay playsinline muted style="display:none;"></video>
+
+<div id="scan-hint" class="scan-ring" style="display:none;"></div>
+
+<div id="trash-canvas" style="display:none;"></div>
+
+<div id="ui-overlay" style="display:none;">
+  <div id="top-bar">
+    <div id="title">🌊 Limpia la Playa</div>
+    <div id="subtitle">Proyecto de concientización marina</div>
+    <div id="progress-section">
+      <div id="progress-label">
+        <span id="progress-text">Basura recogida: <strong id="count-text">0 / 10</strong></span>
+        <span id="counter-badge">0/10</span>
+      </div>
+      <div id="progress-bar-bg">
+        <div id="progress-bar-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="hint">
+    Toca la <span>basura</span> para recogerla 🖐
+  </div>
+</div>
+
+<div class="tap-hint" id="tap-hint" style="display:none;">¡Toca la basura para limpiar! 🗑️</div>
+
+<!-- PANTALLA DE FELICITACIONES -->
+<div id="congrats-screen">
+  <div class="congrats-inner">
+    <div class="confetti-row">🎉🌊🐟</div>
+    <h2>¡Lo lograste!</h2>
+    <p>Limpiaste la playa virtual. Cada acción cuenta — comparte este mensaje y motiva a otros a cuidar nuestros mares.</p>
+    <div class="congrats-stat">
+      <div class="big">10</div>
+      <div class="lbl">piezas de basura eliminadas</div>
+    </div>
+    <p style="font-size:13px; color:rgba(78,205,196,0.8); margin-bottom:20px;">
+      "El océano cubre el 71% de la Tierra. Protegerlo es protegernos."
+    </p>
+    <button id="restart-btn" onclick="restartGame()">🔄 Jugar de nuevo</button>
+  </div>
+</div>
+
+<script>
+const TOTAL = 10;
+let collected = 0;
+let trashItems = [];
+let videoStream = null;
+let gameActive = false;
+
+const trashTypes = [
+  { emoji: '🧴', label: 'Shampoo' },
+  { emoji: '🥤', label: 'Vaso plástico' },
+  { emoji: '🛍️', label: 'Bolsa plástica' },
+  { emoji: '🍶', label: 'Botella' },
+  { emoji: '🥫', label: 'Lata' },
+  { emoji: '🧃', label: 'Tetra pak' },
+  { emoji: '🍬', label: 'Envoltura' },
+  { emoji: '👟', label: 'Zapato' },
+  { emoji: '🥡', label: 'Envase' },
+  { emoji: '🩺', label: 'Mascarilla' },
+];
+
+function startAR() {
+  const permScreen = document.getElementById('permission-screen');
+  permScreen.style.opacity = '0';
+  permScreen.style.transition = 'opacity 0.4s';
+  
+  setTimeout(() => {
+    permScreen.style.display = 'none';
+  }, 400);
+
+  navigator.mediaDevices.getUserMedia({
+    video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
+  }).then(stream => {
+    videoStream = stream;
+    const video = document.getElementById('camera-feed');
+    video.srcObject = stream;
+    video.style.display = 'block';
+    
+    document.getElementById('scan-hint').style.display = 'block';
+    document.getElementById('ui-overlay').style.display = 'block';
+    document.getElementById('trash-canvas').style.display = 'block';
+    document.getElementById('tap-hint').style.display = 'block';
+
+    setTimeout(() => {
+      document.getElementById('scan-hint').style.display = 'none';
+      spawnAllTrash();
+      gameActive = true;
+    }, 1500);
+
+  }).catch(err => {
+    alert('Por favor permite el acceso a la cámara para vivir la experiencia AR.');
+    permScreen.style.display = 'flex';
+    permScreen.style.opacity = '1';
+  });
+}
+
+function spawnAllTrash() {
+  const canvas = document.getElementById('trash-canvas');
+  canvas.innerHTML = '';
+  trashItems = [];
+  collected = 0;
+  updateProgress();
+
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const safeTop = 140;
+  const safeBottom = 120;
+
+  const shuffled = [...trashTypes].sort(() => Math.random() - 0.5);
+
+  shuffled.forEach((type, i) => {
+    const el = document.createElement('div');
+    el.className = 'trash-item';
+    el.dataset.id = i;
+
+    const x = 20 + Math.random() * (W - 100);
+    const y = safeTop + Math.random() * (H - safeTop - safeBottom - 70);
+
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.animationDelay = (Math.random() * 2) + 's';
+
+    el.innerHTML = `
+      <span class="emoji">${type.emoji}</span>
+      <div class="shadow"></div>
+      <div class="label">${type.label}</div>
+    `;
+
+    el.addEventListener('click', () => collectTrash(el, x, y, type.emoji));
+    el.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      collectTrash(el, x, y, type.emoji);
+    }, { passive: false });
+
+    canvas.appendChild(el);
+    trashItems.push(el);
+
+    el.style.opacity = '0';
+    el.style.transform = 'scale(0.3)';
+    el.style.transition = 'opacity 0.4s ease, transform 0.4s ease';
+    setTimeout(() => {
+      el.style.opacity = '1';
+      el.style.transform = 'scale(1)';
+    }, 100 + i * 150);
+  });
+}
+
+function collectTrash(el, x, y, emoji) {
+  if (!el.parentNode || el.dataset.collected) return;
+  el.dataset.collected = '1';
+
+  showPopEffect(x + 15, y, emoji);
+
+  el.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+  el.style.opacity = '0';
+  el.style.transform = 'scale(0) rotate(30deg)';
+
+  setTimeout(() => {
+    if (el.parentNode) el.parentNode.removeChild(el);
+  }, 300);
+
+  collected++;
+  updateProgress();
+
+  if (collected >= TOTAL) {
+    setTimeout(showCongrats, 800);
+  }
+}
+
+function showPopEffect(x, y, emoji) {
+  const canvas = document.getElementById('trash-canvas');
+  const pop = document.createElement('div');
+  pop.className = 'pop-anim';
+  pop.textContent = '✓';
+  pop.style.left = (x + 10) + 'px';
+  pop.style.top = (y - 10) + 'px';
+  pop.style.color = '#4ECDC4';
+  pop.style.fontWeight = '700';
+  canvas.appendChild(pop);
+  setTimeout(() => { if(pop.parentNode) pop.parentNode.removeChild(pop); }, 700);
+}
+
+function updateProgress() {
+  const pct = (collected / TOTAL) * 100;
+  document.getElementById('progress-bar-fill').style.width = pct + '%';
+  document.getElementById('count-text').textContent = collected + ' / ' + TOTAL;
+  document.getElementById('counter-badge').textContent = collected + '/' + TOTAL;
+  document.getElementById('progress-text').innerHTML = 'Basura recogida: <strong>' + collected + ' / ' + TOTAL + '</strong>';
+}
+
+function showCongrats() {
+  gameActive = false;
+  document.getElementById('congrats-screen').classList.add('visible');
+  launchConfetti();
+}
+
+function launchConfetti() {
+  const canvas = document.getElementById('trash-canvas');
+  const emojis = ['🎉','🌊','🐟','⭐','🌿','💙'];
+  for(let i = 0; i < 18; i++) {
+    const c = document.createElement('div');
+    c.className = 'pop-anim';
+    c.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+    c.style.left = (Math.random() * window.innerWidth) + 'px';
+    c.style.top = (Math.random() * window.innerHeight * 0.6) + 'px';
+    c.style.animationDelay = (Math.random() * 0.8) + 's';
+    canvas.appendChild(c);
+    setTimeout(() => { if(c.parentNode) c.parentNode.removeChild(c); }, 1500);
+  }
+}
+
+function restartGame() {
+  document.getElementById('congrats-screen').classList.remove('visible');
+  collected = 0;
+  updateProgress();
+  spawnAllTrash();
+  gameActive = true;
+}
+
+window.addEventListener('orientationchange', () => {
+  if (gameActive) {
+    setTimeout(() => {
+      restartGame();
+    }, 300);
+  }
+});
+</script>
+</body>
+</html>
